@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { supabase } from "./supabase";
+import havejeLogo from "../assets/HavejeIFLogo.png";
 import "./styles.css";
 
 const SLOT_LABEL = new Intl.DateTimeFormat("da-DK", {
@@ -9,6 +10,18 @@ const SLOT_LABEL = new Intl.DateTimeFormat("da-DK", {
   hour: "2-digit",
   minute: "2-digit",
 });
+const MAX_INTENDED_USE_LENGTH = 500;
+
+function todayInDenmark() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Copenhagen",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
 
 function App() {
   const [session, setSession] = useState(null);
@@ -56,7 +69,6 @@ function App() {
 }
 
 function Auth() {
-  const [mode, setMode] = useState("login");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -68,34 +80,8 @@ function Auth() {
     const email = form.get("email").trim();
     const password = form.get("password");
     try {
-      if (mode === "login") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-      } else {
-        const fields = ["full_name", "sex", "country", "address", "postal_code", "municipality", "phone", "birth_date"];
-        if (fields.some((field) => !form.get(field)?.toString().trim())) {
-          throw new Error("Udfyld alle medlemsoplysninger.");
-        }
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            data: {
-              full_name: form.get("full_name"),
-              sex: form.get("sex"),
-              country: form.get("country"),
-              address: form.get("address"),
-              postal_code: form.get("postal_code"),
-              municipality: form.get("municipality"),
-              phone: form.get("phone"),
-              birth_date: form.get("birth_date"),
-            },
-          },
-        });
-        if (error) throw error;
-        setMessage("Din konto er oprettet og afventer godkendelse.");
-        setMode("login");
-      }
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -104,31 +90,19 @@ function Auth() {
   }
 
   return (
-    <main className="auth-layout">
-      <form className="card auth-card" onSubmit={submit}>
-        <h1>Haveje IF</h1>
-        <h2>{mode === "login" ? "Log ind" : "Opret medlemskonto"}</h2>
-        {mode === "signup" && (
-          <>
-            <label>Fulde navn<input name="full_name" required /></label>
-            <label>Køn<select name="sex" required><option value="">Vælg</option><option>Mand</option><option>Kvinde</option><option>Andet</option></select></label>
-            <label>Land<input name="country" defaultValue="Danmark" required /></label>
-            <label>Adresse<input name="address" required /></label>
-            <label>Postnr.<input name="postal_code" required /></label>
-            <label>Kommune<input name="municipality" required /></label>
-            <label>Mobilnummer<input name="phone" required /></label>
-            <label>Fødselsdato<input name="birth_date" type="date" required /></label>
-          </>
-        )}
-        <label>Email<input name="email" type="email" required /></label>
-        <label>Adgangskode<input name="password" type="password" minLength="6" required /></label>
-        {message && <p className="notice">{message}</p>}
-        <button disabled={busy}>{mode === "login" ? "Log ind" : "Opret konto"}</button>
-        <button type="button" className="link" onClick={() => setMode(mode === "login" ? "signup" : "login")}>
-          {mode === "login" ? "Opret medlemskonto" : "Tilbage til log ind"}
-        </button>
-      </form>
-    </main>
+    <>
+      <div className="auth-brand"><img src={havejeLogo} alt="Haveje IF" /></div>
+      <main className="auth-layout">
+        <form className="card auth-card" onSubmit={submit}>
+          <h1>Log ind</h1>
+          <label>Email<input name="email" type="email" required /></label>
+          <label>Adgangskode<input name="password" type="password" minLength="6" required /></label>
+          {message && <p className="notice" role="alert">{message}</p>}
+          <button disabled={busy}>{busy ? "Logger ind..." : "Log ind"}</button>
+          <p>Medlemskonti oprettes af en administrator.</p>
+        </form>
+      </main>
+    </>
   );
 }
 
@@ -137,7 +111,9 @@ function Shell({ session, profile }) {
   return (
     <>
       <header>
-        <button className="brand" onClick={() => setPage("venues")}>Haveje IF</button>
+        <button className="brand" onClick={() => setPage("venues")} aria-label="Haveje IF - gå til lokationer">
+          <img src={havejeLogo} alt="Haveje IF" />
+        </button>
         <nav>
           <button className={page === "venues" ? "active" : ""} onClick={() => setPage("venues")}>Lokationer</button>
           <button className={page === "bookings" ? "active" : ""} onClick={() => setPage("bookings")}>Mine bookinger</button>
@@ -198,7 +174,7 @@ function DateStrip({ date, onChange }) {
   function shift(direction) {
     const next = new Date(selected);
     next.setDate(selected.getDate() + direction);
-    onChange(next.toISOString().slice(0, 10));
+    onChange(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, "0")}-${String(next.getDate()).padStart(2, "0")}`);
   }
 
   return (
@@ -206,7 +182,7 @@ function DateStrip({ date, onChange }) {
       <button type="button" className="calendar-arrow" onClick={() => shift(-1)} aria-label="Forrige dag">‹</button>
       <div className="calendar-days">
         {days.map((day) => {
-          const iso = day.toISOString().slice(0, 10);
+          const iso = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
           return (
             <button
               type="button"
@@ -226,10 +202,12 @@ function DateStrip({ date, onChange }) {
 }
 
 function Booking({ selected, back }) {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayInDenmark);
   const [slots, setSlots] = useState([]);
   const [chosen, setChosen] = useState([]);
   const [teamName, setTeamName] = useState("");
+  const [intendedUse, setIntendedUse] = useState("");
+  const [peopleCount, setPeopleCount] = useState("1");
   const [message, setMessage] = useState("");
 
   async function loadSlots(nextDate = date) {
@@ -253,8 +231,12 @@ function Booking({ selected, back }) {
     event.preventDefault();
     setMessage("");
     const ordered = [...chosen].sort();
-    if (!teamName.trim() || ordered.length === 0) {
-      setMessage("Vælg holdnavn og mindst én time.");
+    if (!teamName.trim() || !intendedUse.trim() || ordered.length === 0) {
+      setMessage("Udfyld holdnavn, formål og vælg mindst én time.");
+      return;
+    }
+    if (Number(peopleCount) < 1 || Number(peopleCount) > selected.capacity) {
+      setMessage(`Antal personer skal være mellem 1 og ${selected.capacity}.`);
       return;
     }
     const start = ordered[0];
@@ -265,11 +247,15 @@ function Booking({ selected, back }) {
       p_starts: ordered,
       p_start: start,
       p_end: end,
+      p_intended_use: intendedUse.trim(),
+      p_people_count: Number(peopleCount),
     });
     if (error) setMessage(error.message);
     else {
       setMessage("Booking afventer godkendelse.");
       setTeamName("");
+      setIntendedUse("");
+      setPeopleCount("1");
       setChosen([]);
       loadSlots();
     }
@@ -298,7 +284,33 @@ function Booking({ selected, back }) {
       {!slots.length && <p>Ingen tider inden for åbningstiden denne dag.</p>}
       <form className="card" onSubmit={submit}>
         <label>Holdnavn<input value={teamName} onChange={(event) => setTeamName(event.target.value)} required /></label>
-        {message && <p className="notice">{message}</p>}
+        <label>
+          Formål med bookingen
+          <textarea
+            value={intendedUse}
+            onChange={(event) => setIntendedUse([...event.target.value].slice(0, MAX_INTENDED_USE_LENGTH).join(""))}
+            maxLength={MAX_INTENDED_USE_LENGTH * 2}
+            rows={4}
+            required
+            aria-describedby="intended-use-count"
+          />
+          <span id="intended-use-count" className="field-hint">
+            {[...intendedUse].length}/{MAX_INTENDED_USE_LENGTH} tegn
+          </span>
+        </label>
+        <label>
+          Antal personer
+          <input
+            type="number"
+            min="1"
+            max={selected.capacity}
+            value={peopleCount}
+            onChange={(event) => setPeopleCount(event.target.value)}
+            required
+          />
+          <span className="field-hint">Maks. {selected.capacity} personer</span>
+        </label>
+        {message && <p className="notice" role="status">{message}</p>}
         <button disabled={chosen.length === 0}>Send bookingforespørgsel</button>
       </form>
     </section>
@@ -353,6 +365,8 @@ function MyBookings({ memberId }) {
             <h2>{booking.team_name}</h2>
             <p>{booking.venues?.name}</p>
             <p>{new Date(booking.start_time).toLocaleString("da-DK")} - {new Date(booking.end_time).toLocaleTimeString("da-DK")}</p>
+            <p>{booking.people_count} personer</p>
+            <p><strong>Formål:</strong> {booking.intended_use}</p>
             <p><strong>{statusLabel(booking.status)}</strong></p>
             {(booking.status === "PENDING" || booking.status === "APPROVED") && (
               <>
@@ -369,6 +383,14 @@ function MyBookings({ memberId }) {
 
 function statusLabel(status) {
   return { PENDING: "Afventer godkendelse", APPROVED: "Godkendt", REJECTED: "Afvist", CANCELLED: "Annulleret" }[status] || status;
+}
+
+async function functionErrorMessage(error) {
+  if (error?.context instanceof Response) {
+    const body = await error.context.clone().json().catch(() => null);
+    if (body?.error) return body.error;
+  }
+  return error?.message || "Funktionen kunne ikke gennemføres.";
 }
 
 function Admin() {
@@ -391,38 +413,168 @@ function Admin() {
 function AdminMembers() {
   const [members, setMembers] = useState([]);
   const [message, setMessage] = useState("");
+  const [query, setQuery] = useState("");
+  const [editing, setEditing] = useState(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState(null);
 
   async function load() {
     const { data, error } = await supabase.from("profiles").select("*").order("full_name");
     if (error) setMessage(error.message);
     setMembers(data || []);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+    supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id || null));
+  }, []);
 
-  async function setStatus(id, status) {
-    const { error } = await supabase.rpc("set_member_status", { p_member_id: id, p_status: status });
-    if (error) setMessage(error.message);
-    else load();
+  async function invokeMemberAction(body) {
+    setBusy(true);
+    setMessage("");
+    const { error } = await supabase.functions.invoke("manage-member", { body });
+    setBusy(false);
+    if (error) {
+      setMessage(await functionErrorMessage(error));
+      return false;
+    }
+    await load();
+    return true;
   }
+
+  async function submit(event) {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    const ownAccount = editing?.id === currentUserId;
+    const payload = {
+      action: editing ? "update" : "create",
+      ...(editing ? { id: editing.id } : {}),
+      ...values,
+      role: ownAccount ? "ADMIN" : values.role,
+      account_status: ownAccount || values.role === "ADMIN" ? "APPROVED" : values.account_status,
+    };
+    const ok = await invokeMemberAction(payload);
+    if (ok) {
+      setMessage(editing ? "Medlemsoplysninger gemt." : "Medlemskonto oprettet.");
+      setEditing(null);
+      setFormOpen(false);
+    }
+  }
+
+  async function approve(member) {
+    const ok = await invokeMemberAction({
+      action: "update",
+      id: member.id,
+      full_name: member.full_name,
+      email: member.email,
+      role: member.role,
+      account_status: "APPROVED",
+      ...Object.fromEntries(["sex", "country", "address", "postal_code", "municipality", "phone", "birth_date"]
+        .map((field) => [field, member[field] || ""])),
+    });
+    if (ok) setMessage("Medlem godkendt.");
+  }
+
+  async function remove(member) {
+    if (!window.confirm(`Slet ${member.full_name}? Eksisterende bookinghistorik bliver gemt.`)) return;
+    const ok = await invokeMemberAction({ action: "delete", id: member.id });
+    if (ok) setMessage("Medlemskonto slettet.");
+  }
+
+  const filteredMembers = members.filter((member) =>
+    [member.full_name, member.email, member.role, member.account_status]
+      .join(" ")
+      .toLocaleLowerCase("da-DK")
+      .includes(query.toLocaleLowerCase("da-DK"))
+  );
 
   return (
     <>
       {message && <p className="notice">{message}</p>}
-      {members.map((member) => (
-        <article className="card list-row" key={member.id}>
-          <div><strong>{member.full_name}</strong><p>{member.email}</p></div>
-          <div>
-            {member.account_status === "PENDING" ? (
-              <>
-                <button onClick={() => setStatus(member.id, "APPROVED")}>Godkend</button>
-                <button className="danger" onClick={() => setStatus(member.id, "REJECTED")}>Afvis</button>
-              </>
-            ) : <span>{member.account_status}</span>}
+      <div className="venue-toolbar">
+        <h2>Medlemmer ({filteredMembers.length})</h2>
+        <div className="venue-toolbar-controls">
+          <input
+            className="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Søg navn, email eller status"
+            aria-label="Søg medlemmer"
+          />
+          <button type="button" onClick={() => {
+            setEditing(null);
+            setFormOpen((open) => !open);
+          }}>
+            {formOpen && !editing ? "Skjul formular" : "Tilføj medlem"}
+          </button>
+        </div>
+      </div>
+      {formOpen && (
+        <form className="card member-form" key={editing?.id || "new"} onSubmit={submit}>
+          <h3>{editing ? "Rediger konto" : "Opret konto"}</h3>
+          <div className="form-grid">
+            <label>Navn<input name="full_name" defaultValue={editing?.full_name || ""} required /></label>
+            <label>Email<input name="email" type="email" defaultValue={editing?.email || ""} required /></label>
+            {!editing && <label>Adgangskode<input name="password" type="password" minLength="8" autoComplete="new-password" required /></label>}
+            <label>
+              Rolle
+              <select name="role" defaultValue={editing?.role || "MEMBER"} disabled={editing?.id === currentUserId}>
+                <option value="MEMBER">Medlem</option>
+                <option value="ADMIN">Administrator</option>
+              </select>
+            </label>
+            <label>
+              Status
+              <select name="account_status" defaultValue={editing?.account_status || "PENDING"} disabled={editing?.id === currentUserId}>
+                <option value="PENDING">Afventer</option>
+                <option value="APPROVED">Godkendt</option>
+                <option value="REJECTED">Afvist</option>
+              </select>
+            </label>
           </div>
-        </article>
-      ))}
+          <details>
+            <summary>Valgfrie medlemsoplysninger</summary>
+            <div className="form-grid">
+              <label>Køn<input name="sex" defaultValue={editing?.sex || ""} /></label>
+              <label>Land<input name="country" defaultValue={editing?.country || ""} /></label>
+              <label>Adresse<input name="address" defaultValue={editing?.address || ""} /></label>
+              <label>Postnr.<input name="postal_code" defaultValue={editing?.postal_code || ""} /></label>
+              <label>Kommune<input name="municipality" defaultValue={editing?.municipality || ""} /></label>
+              <label>Mobilnummer<input name="phone" defaultValue={editing?.phone || ""} /></label>
+              <label>Fødselsdato<input name="birth_date" type="date" defaultValue={editing?.birth_date || ""} /></label>
+            </div>
+          </details>
+          <div className="button-row">
+            <button disabled={busy}>{busy ? "Gemmer..." : editing ? "Gem ændringer" : "Opret konto"}</button>
+            <button type="button" className="secondary" onClick={() => { setFormOpen(false); setEditing(null); }}>Annuller</button>
+          </div>
+        </form>
+      )}
+      <div className="member-list">
+        {filteredMembers.map((member) => (
+          <article className="card member-card" key={member.id}>
+            <div>
+              <strong>{member.full_name}</strong>
+              <p>{member.email}</p>
+              <p>{member.role === "ADMIN" ? "Administrator" : "Medlem"} · {statusLabelForMember(member.account_status)}</p>
+            </div>
+            <div className="button-row">
+              {member.account_status !== "APPROVED" && member.role !== "ADMIN" && (
+                <button onClick={() => approve(member)}>Godkend</button>
+              )}
+              <button className="secondary" onClick={() => { setEditing(member); setFormOpen(true); }}>Rediger</button>
+              {member.id !== currentUserId && <button className="danger" onClick={() => remove(member)}>Slet</button>}
+            </div>
+          </article>
+        ))}
+        {filteredMembers.length === 0 && <p>Ingen medlemmer matcher søgningen.</p>}
+      </div>
     </>
   );
+}
+
+function statusLabelForMember(status) {
+  return { PENDING: "Afventer", APPROVED: "Godkendt", REJECTED: "Afvist" }[status] || status;
 }
 
 function AdminVenues() {
@@ -736,31 +888,43 @@ function VenueOpeningHours({ venue, onSaved }) {
 }
 
 function AdminVenueCalendar({ venue, onClose }) {
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [date, setDate] = useState(todayInDenmark);
   const [slots, setSlots] = useState([]);
-  const [bookings, setBookings] = useState([]);
+  const [selectedSlot, setSelectedSlot] = useState(null);
   const [message, setMessage] = useState("");
 
   async function load() {
-    const [slotResult, bookingResult] = await Promise.all([
-      supabase.rpc("available_slots", { p_venue_id: venue.id, p_date: date }),
-      supabase
-        .from("booking_slots")
-        .select("start_time, end_time, bookings(team_name, status, profiles(full_name))")
-        .eq("venue_id", venue.id)
-        .gte("start_time", `${date}T00:00:00Z`)
-        .lt("start_time", `${date}T23:59:59Z`),
-    ]);
-    if (slotResult.error) setMessage(slotResult.error.message);
-    if (bookingResult.error) setMessage(bookingResult.error.message);
-    setSlots(slotResult.data || []);
-    setBookings(bookingResult.data || []);
+    const { data, error } = await supabase.rpc("admin_calendar_slots", {
+      p_venue_id: venue.id,
+      p_date: date,
+    });
+    if (error) setMessage(error.message);
+    else {
+      setSlots(data || []);
+      setMessage("");
+      setSelectedSlot((current) => data?.find((slot) => slot.start_time === current?.start_time) || null);
+    }
   }
 
   useEffect(() => { load(); }, [date, venue.id]);
 
-  function bookingAt(slotStart) {
-    return bookings.find((slot) => new Date(slot.start_time).toISOString() === new Date(slotStart).toISOString());
+  async function setDisabled(slot, disabled) {
+    let reason = null;
+    if (disabled) {
+      reason = window.prompt("Årsag (valgfri):", "");
+      if (reason === null) return;
+    }
+    const { error } = await supabase.rpc("set_slot_disabled", {
+      p_venue_id: venue.id,
+      p_start_time: slot.start_time,
+      p_disabled: disabled,
+      p_reason: reason,
+    });
+    if (error) setMessage(error.message);
+    else {
+      setMessage(disabled ? "Tidsrummet er lukket for nye bookinger." : "Tidsrummet er åbnet igen.");
+      await load();
+    }
   }
 
   return (
@@ -776,21 +940,51 @@ function AdminVenueCalendar({ venue, onClose }) {
       {message && <p className="notice">{message}</p>}
       <div className="slot-grid admin-slot-grid">
         {slots.map((slot) => {
-          const booking = bookingAt(slot.start_time);
+          const booking = slot.booking_id ? slot : null;
+          const classes = [
+            "admin-calendar-slot",
+            booking ? `booked-slot ${booking.booking_status.toLowerCase()}` : "free-slot",
+            slot.disabled ? "disabled-slot" : "",
+            selectedSlot?.start_time === slot.start_time ? "selected-card" : "",
+          ].filter(Boolean).join(" ");
           return (
             <button
               type="button"
               key={slot.start_time}
-              className={booking ? `booked-slot ${booking.bookings?.status?.toLowerCase()}` : "free-slot"}
-              title={booking ? `${booking.bookings?.team_name || "Booking"} · ${statusLabel(booking.bookings?.status)}` : "Ledig"}
+              className={classes}
+              onClick={() => setSelectedSlot(slot)}
+              aria-pressed={selectedSlot?.start_time === slot.start_time}
+              aria-label={`${new Date(slot.start_time).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}, ${booking ? `${booking.member_name}, ${statusLabel(booking.booking_status)}` : slot.disabled ? "Deaktiveret" : "Ledig"}`}
             >
               <strong>{new Date(slot.start_time).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })}</strong>
-              <span>{booking ? booking.bookings?.team_name || "Optaget" : "Ledig"}</span>
+              <span>{booking ? booking.member_name : slot.disabled ? "Deaktiveret" : "Ledig"}</span>
             </button>
           );
         })}
       </div>
       {!slots.length && <p>Ingen 1-times tidsrum er defineret for denne dag.</p>}
+      {selectedSlot && (
+        <article className="card slot-details">
+          <h3>{new Date(selectedSlot.start_time).toLocaleString("da-DK", { dateStyle: "long", timeStyle: "short" })}</h3>
+          {selectedSlot.booking_id ? (
+            <>
+              <p><strong>{selectedSlot.member_name}</strong> · {selectedSlot.team_name}</p>
+              <p>{statusLabel(selectedSlot.booking_status)}</p>
+              <p><strong>Formål:</strong> {selectedSlot.intended_use}</p>
+              <p><strong>Antal personer:</strong> {selectedSlot.people_count}</p>
+            </>
+          ) : <p>{selectedSlot.disabled ? "Lukket for nye bookinger." : "Ledigt tidsrum."}</p>}
+          {selectedSlot.disabled && selectedSlot.block_reason && <p><strong>Årsag:</strong> {selectedSlot.block_reason}</p>}
+          <button
+            type="button"
+            className={selectedSlot.disabled ? "secondary" : "danger"}
+            disabled={!selectedSlot.disabled && new Date(selectedSlot.start_time) <= new Date()}
+            onClick={() => setDisabled(selectedSlot, !selectedSlot.disabled)}
+          >
+            {selectedSlot.disabled ? "Åbn tidsrum igen" : "Deaktiver tidsrum"}
+          </button>
+        </article>
+      )}
     </section>
   );
 }
@@ -798,6 +992,10 @@ function AdminVenueCalendar({ venue, onClose }) {
 function AdminBookings() {
   const [bookings, setBookings] = useState([]);
   const [message, setMessage] = useState("");
+  const [sendingId, setSendingId] = useState(null);
+  const [emailEnabled, setEmailEnabled] = useState(() =>
+    localStorage.getItem("haveje-booking-email-enabled") === "true"
+  );
 
   async function load() {
     const { data, error } = await supabase
@@ -808,25 +1006,72 @@ function AdminBookings() {
     setBookings(data || []);
   }
   useEffect(() => { load(); }, []);
+  useEffect(() => {
+    localStorage.setItem("haveje-booking-email-enabled", String(emailEnabled));
+  }, [emailEnabled]);
+
+  async function sendConfirmation(id) {
+    if (!emailEnabled) return;
+    setSendingId(id);
+    const { error } = await supabase.functions.invoke("send-booking-confirmation", {
+      body: { booking_id: id },
+    });
+    setSendingId(null);
+    setMessage(error
+      ? `Booking er godkendt, men mailen kunne ikke sendes: ${await functionErrorMessage(error)}`
+      : "Bekræftelsesmail sendt.");
+  }
 
   async function decide(id, status) {
     const rpc = status === "APPROVED" ? "approve_booking" : "reject_booking";
     const { error } = await supabase.rpc(rpc, { p_booking_id: id });
-    if (error) setMessage(error.message);
-    else load();
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+
+    if (status === "APPROVED") {
+      await load();
+      if (emailEnabled) {
+        await sendConfirmation(id);
+      } else {
+        setMessage("Booking godkendt. Bekræftelsesmail er slået fra.");
+      }
+      return;
+    }
+    await load();
+    setMessage("Booking blev afvist.");
   }
 
   return (
     <>
       {message && <p className="notice">{message}</p>}
+      <label className="email-toggle">
+        <input
+          type="checkbox"
+          checked={emailEnabled}
+          onChange={(event) => setEmailEnabled(event.target.checked)}
+        />
+        <span>
+          <strong>Send bookingbekræftelser via email</strong>
+          <small>{emailEnabled ? "Aktiveret" : "Slået fra — du kan teste booking uden Resend/DNS."}</small>
+        </span>
+      </label>
       {bookings.map((booking) => (
         <article className="card" key={booking.id}>
           <h2>{booking.team_name}</h2>
-          <p>{booking.venues?.name} · {booking.profiles?.full_name}</p>
+          <p>{booking.venues?.name} · {booking.profiles?.full_name || booking.member_name}</p>
           <p>{new Date(booking.start_time).toLocaleString("da-DK")}</p>
+          <p><strong>Formål:</strong> {booking.intended_use}</p>
+          <p><strong>Antal personer:</strong> {booking.people_count}</p>
           <p><strong>{statusLabel(booking.status)}</strong></p>
           {booking.status === "PENDING" && (
             <><button onClick={() => decide(booking.id, "APPROVED")}>Godkend</button><button className="danger" onClick={() => decide(booking.id, "REJECTED")}>Afvis</button></>
+          )}
+          {booking.status === "APPROVED" && emailEnabled && (
+            <button className="secondary" disabled={sendingId === booking.id} onClick={() => sendConfirmation(booking.id)}>
+              {sendingId === booking.id ? "Sender..." : "Send bekræftelse igen"}
+            </button>
           )}
         </article>
       ))}
