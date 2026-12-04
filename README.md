@@ -14,10 +14,12 @@ Accounts are created by administrators; there is no public sign-up. New member a
 
 [Open Haveje IF Booking](https://havejeif.dyl-rafael.workers.dev/)
 
-The app requires an account. Contact the s261569@dtu.dk if you need access. 
+The app requires an account. Contact the s261569@dtu.dk if you need access and we will give you temporary admin and/or member account
+
+We have not completed the DNS transfer so that the domain is according to the client needs.
 
 ## Technology
 
 The frontend is built with React and Vite. Supabase provides authentication, the PostgreSQL database, access controls, and server-side functions.
 
-For instructions to run or configure the project yourself, see [BUILDING.md](BUILDING.md).
+For instructions to run or configure the project yourself, see BUILDING.md.

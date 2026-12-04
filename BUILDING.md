@@ -40,6 +40,7 @@ set full_name = 'Administrator Name',
     account_status = 'APPROVED'
 where email = 'Havejeif_Admin@gmail.com';
 ```
+Email tbh can be anything.
 
 After signing in with this account, use **Admin → Lokationer** to add facilities and set their opening hours. Administrators can create subsequent member and administrator accounts under **Admin → Medlemmer**.
 
